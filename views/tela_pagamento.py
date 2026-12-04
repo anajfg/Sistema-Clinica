@@ -2,7 +2,7 @@ from views.tela_abstrata import TelaAbstrata
 
 
 class TelaPagamento(TelaAbstrata):
-    MODALIDADES = {1: "Dinheiro", 2: "PIX", 3: "Cartão de crédito"}
+    TIPOS = {1: "dinheiro", 2: "pix", 3: "cartao"}
 
     def tela_opcoes(self) -> int:
         print("\n----- PAGAMENTOS -----")
@@ -30,13 +30,10 @@ class TelaPagamento(TelaAbstrata):
         dados = {
             "data": self.le_data("Data do pagamento (dd/mm/aaaa): "),
             "valor_pago": self.le_decimal_positivo("Valor pago: "),
-            "cpf_pagador": None,
-            "numero_cartao": None,
-            "bandeira": None,
         }
         print("1 - Dinheiro | 2 - PIX | 3 - Cartão de crédito")
         opcao = self.le_inteiro("Modalidade: ", [1, 2, 3])
-        dados["modalidade"] = self.MODALIDADES[opcao]
+        dados["tipo"] = self.TIPOS[opcao]
         if opcao == 2:
             dados["cpf_pagador"] = self.le_cpf("CPF do pagador: ")
         elif opcao == 3:
@@ -51,15 +48,11 @@ class TelaPagamento(TelaAbstrata):
         }
 
     def mostra_pagamento(self, atendimento, pagamento):
-        extra = ""
-        if pagamento.cpf_pagador:
-            extra = f" | CPF do pagador: {pagamento.cpf_pagador}"
-        if pagamento.numero_cartao:
-            extra = (f" | Cartão final {pagamento.numero_cartao[-4:]} "
-                     f"({pagamento.bandeira})")
+        detalhes = pagamento.detalhes()
+        extra = f" | {detalhes}" if detalhes else ""
         print(f"Código: {pagamento.codigo} | Atendimento: {atendimento.codigo} | "
               f"Paciente: {atendimento.paciente.nome} | "
               f"Data: {pagamento.data.strftime('%d/%m/%Y')} | "
               f"Valor pago: R$ {pagamento.valor_pago:.2f} | "
-              f"Modalidade: {pagamento.modalidade}{extra} | "
+              f"Modalidade: {pagamento.modalidade()}{extra} | "
               f"Restante do atendimento: R$ {atendimento.calcular_valor_restante():.2f}")

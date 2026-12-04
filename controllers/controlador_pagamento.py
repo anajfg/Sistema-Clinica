@@ -2,7 +2,9 @@ from exception.objeto_nao_encontrado_exception import ObjetoNaoEncontradoExcepti
 from exception.pagamento_apos_data_exception import PagamentoAposDataException
 from exception.sistema_exception import SistemaException
 from exception.valor_invalido_exception import ValorInvalidoException
-from models.pagamento import Pagamento
+from models.cartao import Cartao
+from models.dinheiro import Dinheiro
+from models.pix import Pix
 from views.tela_pagamento import TelaPagamento
 
 
@@ -26,16 +28,23 @@ class ControladorPagamento:
             raise ValorInvalidoException(
                 f"O valor excede o restante do atendimento (R$ {limite:.2f}).")
 
+    def __cria_pagamento(self, dados: dict):
+        codigo = self.__proximo_codigo
+        if dados["tipo"] == "pix":
+            return Pix(codigo, dados["data"], dados["valor_pago"],
+                       dados["cpf_pagador"])
+        if dados["tipo"] == "cartao":
+            return Cartao(codigo, dados["data"], dados["valor_pago"],
+                          dados["numero_cartao"], dados["bandeira"])
+        return Dinheiro(codigo, dados["data"], dados["valor_pago"])
+
     def incluir(self):
         atendimento = self.__controlador_atendimento.buscar_por_codigo(
             self.__tela.pega_codigo_atendimento())
         dados = self.__tela.pega_dados_pagamento()
         self.__valida(atendimento, dados["data"], dados["valor_pago"],
                       atendimento.calcular_valor_restante())
-        pagamento = Pagamento(self.__proximo_codigo, dados["data"],
-                              dados["valor_pago"], dados["modalidade"],
-                              dados["cpf_pagador"], dados["numero_cartao"],
-                              dados["bandeira"])
+        pagamento = self.__cria_pagamento(dados)
         atendimento.adicionar_pagamento(pagamento)
         self.__tela.mostra_mensagem(
             f"Pagamento registrado. Código: {self.__proximo_codigo} | "

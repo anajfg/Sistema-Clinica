@@ -1,17 +1,12 @@
+from abc import ABC, abstractmethod
 from datetime import date
 
 
-class Pagamento:
-    def __init__(self, codigo: int, data: date, valor_pago: float, modalidade: str,
-                 cpf_pagador: str = None, numero_cartao: str = None,
-                 bandeira: str = None):
+class Pagamento(ABC):
+    def __init__(self, codigo: int, data: date, valor_pago: float):
         self.__codigo = codigo
         self.__data = data
         self.__valor_pago = valor_pago
-        self.__modalidade = modalidade
-        self.__cpf_pagador = cpf_pagador
-        self.__numero_cartao = numero_cartao
-        self.__bandeira = bandeira
 
     @property
     def codigo(self):
@@ -37,34 +32,10 @@ class Pagamento:
     def valor_pago(self, valor_pago: float):
         self.__valor_pago = valor_pago
 
-    @property
-    def modalidade(self):
-        return self.__modalidade
+    @abstractmethod
+    def modalidade(self) -> str:
+        pass
 
-    @modalidade.setter
-    def modalidade(self, modalidade: str):
-        self.__modalidade = modalidade
-
-    @property
-    def cpf_pagador(self):
-        return self.__cpf_pagador
-
-    @cpf_pagador.setter
-    def cpf_pagador(self, cpf_pagador: str):
-        self.__cpf_pagador = cpf_pagador
-
-    @property
-    def numero_cartao(self):
-        return self.__numero_cartao
-
-    @numero_cartao.setter
-    def numero_cartao(self, numero_cartao: str):
-        self.__numero_cartao = numero_cartao
-
-    @property
-    def bandeira(self):
-        return self.__bandeira
-
-    @bandeira.setter
-    def bandeira(self, bandeira: str):
-        self.__bandeira = bandeira
+    @abstractmethod
+    def detalhes(self) -> str:
+        pass
