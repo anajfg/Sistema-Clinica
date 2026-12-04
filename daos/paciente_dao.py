@@ -1,18 +1,18 @@
 from daos.dao import DAO
-from models.profissional_saude import ProfissionalSaude
+from models.paciente import Paciente
 
 
-class ProfissionalDAO(DAO):
+class PacienteDAO(DAO):
     def __init__(self):
-        super().__init__("profissionais.pkl")
+        super().__init__("pacientes.pkl")
 
-    def add(self, profissional: ProfissionalSaude):
-        if isinstance(profissional, ProfissionalSaude):
-            super().add(profissional.cpf, profissional)
+    def add(self, paciente: Paciente):
+        if isinstance(paciente, Paciente):
+            super().add(paciente.cpf, paciente)
 
-    def update(self, profissional: ProfissionalSaude):
-        if isinstance(profissional, ProfissionalSaude):
-            super().update(profissional.cpf, profissional)
+    def update(self, paciente: Paciente):
+        if isinstance(paciente, Paciente):
+            super().update(paciente.cpf, paciente)
 
     def get(self, key: str):
         if isinstance(key, str):

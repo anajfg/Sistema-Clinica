@@ -3,48 +3,47 @@ from views.tela_abstrata import TelaAbstrata
 
 class TelaRelatorio(TelaAbstrata):
     def tela_opcoes(self) -> int:
-        print("\n----- RELATÓRIOS -----")
-        print("1 - Clínicas com maior número de atendimentos")
-        print("2 - Atendimentos mais caros e mais baratos")
-        print("3 - Procedimentos mais realizados")
-        print("4 - Procedimentos mais caros e mais baratos")
-        print("0 - Voltar")
-        return self.le_inteiro("Escolha a opção: ", [0, 1, 2, 3, 4])
+        return self.abre_menu("Relatórios", {
+            1: "Clínicas com mais atendimentos",
+            2: "Atendimentos mais caros e mais baratos",
+            3: "Procedimentos mais realizados",
+            4: "Procedimentos mais caros e mais baratos",
+        })
 
     def mostra_clinicas_por_atendimentos(self, ranking: list):
-        print("\n== Clínicas com maior número de atendimentos ==")
-        for posicao, (clinica, quantidade) in enumerate(ranking, start=1):
-            print(f"{posicao}º - {clinica.nome} ({clinica.cidade}): "
-                  f"{quantidade} atendimento(s)")
-
-    def __linha_atendimento(self, atendimento) -> str:
-        return (f"Código {atendimento.codigo} | {atendimento.clinica.nome} | "
-                f"Paciente: {atendimento.paciente.nome} | "
-                f"{atendimento.data.strftime('%d/%m/%Y')} | "
-                f"R$ {atendimento.valor:.2f}")
+        """ranking = [{"nome", "cidade", "quantidade"}] já ordenado."""
+        linhas = [[f"{posicao}º", c["nome"], c["cidade"], c["quantidade"]]
+                  for posicao, c in enumerate(ranking, start=1)]
+        self.mostra_tabela("Clínicas com maior número de atendimentos",
+                           [("", ["Posição", "Clínica", "Cidade", "Atendimentos"], linhas)])
 
     def mostra_atendimentos_extremos(self, mais_caros: list, mais_baratos: list):
-        print("\n== Atendimento(s) mais caro(s) ==")
-        for atendimento in mais_caros:
-            print(self.__linha_atendimento(atendimento))
-        print("\n== Atendimento(s) mais barato(s) ==")
-        for atendimento in mais_baratos:
-            print(self.__linha_atendimento(atendimento))
+        cabecalhos = ["Código", "Clínica", "Paciente", "Data", "Valor"]
+
+        def linhas(atendimentos):
+            return [[a["codigo"], a["clinica"], a["paciente"], self.formata_data(a["data"]),
+                     self.formata_valor(a["valor"])] for a in atendimentos]
+
+        self.mostra_tabela("Atendimentos mais caros e mais baratos", [
+            ("Mais caro(s)", cabecalhos, linhas(mais_caros)),
+            ("Mais barato(s)", cabecalhos, linhas(mais_baratos)),
+        ])
 
     def mostra_procedimentos_populares(self, ranking: list):
-        print("\n== Procedimentos mais realizados ==")
-        for posicao, (descricao, quantidade) in enumerate(ranking, start=1):
-            print(f"{posicao}º - {descricao}: {quantidade} vez(es)")
-
-    def __linha_procedimento(self, atendimento, procedimento) -> str:
-        return (f"{procedimento.descricao} | Atendimento {atendimento.codigo} | "
-                f"Responsável: {procedimento.profissional.nome} | "
-                f"R$ {procedimento.custo:.2f}")
+        """ranking = [(descricao, quantidade)] já ordenado."""
+        linhas = [[f"{posicao}º", descricao, quantidade]
+                  for posicao, (descricao, quantidade) in enumerate(ranking, start=1)]
+        self.mostra_tabela("Procedimentos mais realizados",
+                           [("", ["Posição", "Procedimento", "Vezes"], linhas)])
 
     def mostra_procedimentos_extremos(self, mais_caros: list, mais_baratos: list):
-        print("\n== Procedimento(s) mais caro(s) ==")
-        for atendimento, procedimento in mais_caros:
-            print(self.__linha_procedimento(atendimento, procedimento))
-        print("\n== Procedimento(s) mais barato(s) ==")
-        for atendimento, procedimento in mais_baratos:
-            print(self.__linha_procedimento(atendimento, procedimento))
+        cabecalhos = ["Procedimento", "Atendimento", "Responsável", "Custo"]
+
+        def linhas(procedimentos):
+            return [[p["descricao"], p["atendimento"], p["profissional"],
+                     self.formata_valor(p["custo"])] for p in procedimentos]
+
+        self.mostra_tabela("Procedimentos mais caros e mais baratos", [
+            ("Mais caro(s)", cabecalhos, linhas(mais_caros)),
+            ("Mais barato(s)", cabecalhos, linhas(mais_baratos)),
+        ])

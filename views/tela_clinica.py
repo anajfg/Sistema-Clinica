@@ -2,35 +2,51 @@ from views.tela_abstrata import TelaAbstrata
 
 
 class TelaClinica(TelaAbstrata):
-    def tela_opcoes(self) -> int:
-        print("\n----- CLÍNICAS -----")
-        print("1 - Incluir")
-        print("2 - Alterar")
-        print("3 - Listar")
-        print("4 - Excluir")
-        print("5 - Vincular profissional")
-        print("6 - Desvincular profissional")
-        print("0 - Voltar")
-        return self.le_inteiro("Escolha a opção: ", [0, 1, 2, 3, 4, 5, 6])
+    def tela_opcoes(self, clinicas: list) -> tuple:
+        cabecalhos = ["Nome", "Cidade", "Descrição", "Funcionamento", "Profissionais"]
+        linhas = [[c["nome"], c["cidade"], c["descricao"],
+                   f"{self.formata_hora(c['hora_abertura'])} às "
+                   f"{self.formata_hora(c['hora_fechamento'])}",
+                   ", ".join(c["profissionais"]) or "nenhum"] for c in clinicas]
+        chaves = [c["nome"] for c in clinicas]
+        return self.abre_lista("Clínicas", cabecalhos, linhas, chaves,
+                               {1: "Incluir", 2: "Alterar", 3: "Excluir",
+                                4: "Vincular profissional", 5: "Desvincular profissional"},
+                               precisa_selecao=(2, 3, 4, 5))
 
-    def pega_nome(self) -> str:
-        return self.le_texto("Nome da clínica: ")
+    def pega_dados_clinica(self, clinica: dict = None):
+        alterando = clinica is not None
+        clinica = clinica or {}
+        campos = [
+            self.campo("Nome:", "nome", clinica.get("nome", ""), desabilitado=alterando),
+            self.campo("Cidade:", "cidade", clinica.get("cidade", "")),
+            self.campo("Descrição:", "descricao", clinica.get("descricao", "")),
+            self.campo("Abertura (hh:mm):", "hora_abertura",
+                       self.formata_hora(clinica.get("hora_abertura"))),
+            self.campo("Fechamento (hh:mm):", "hora_fechamento",
+                       self.formata_hora(clinica.get("hora_fechamento"))),
+        ]
 
-    def pega_cpf_profissional(self) -> str:
-        return self.le_cpf("CPF do profissional: ")
+        def converte(valores):
+            return {
+                "nome": self.le_texto(valores["nome"], "Nome"),
+                "cidade": self.le_texto(valores["cidade"], "Cidade"),
+                "descricao": self.le_texto(valores["descricao"], "Descrição"),
+                "hora_abertura": self.le_hora(valores["hora_abertura"],
+                                              "Hora de abertura"),
+                "hora_fechamento": self.le_hora(valores["hora_fechamento"],
+                                                "Hora de fechamento"),
+            }
 
-    def pega_dados_clinica(self) -> dict:
-        return {
-            "cidade": self.le_texto("Cidade: "),
-            "descricao": self.le_texto("Descrição: "),
-            "hora_abertura": self.le_hora("Horário de abertura (hh:mm): "),
-            "hora_fechamento": self.le_hora("Horário de fechamento (hh:mm): "),
-        }
+        titulo = "Alterar clínica" if alterando else "Nova clínica"
+        return self.abre_formulario(titulo, campos, converte)
 
-    def mostra_clinica(self, clinica):
-        nomes = ", ".join(p.nome for p in clinica.profissionais) or "nenhum"
-        print(f"Nome: {clinica.nome} | Cidade: {clinica.cidade} | "
-              f"Descrição: {clinica.descricao} | "
-              f"Funcionamento: {clinica.hora_abertura.strftime('%H:%M')} "
-              f"às {clinica.hora_fechamento.strftime('%H:%M')} | "
-              f"Profissionais: {nomes}")
+    def seleciona_profissional(self, titulo: str, profissionais: list):
+        """profissionais = [(cpf, nome)]. Retorna o CPF escolhido ou None."""
+        rotulos = {f"{nome} ({self.formata_cpf(cpf)})": cpf for cpf, nome in profissionais}
+        campos = [self.campo_combo("Profissional:", "profissional", list(rotulos))]
+
+        def converte(valores):
+            return rotulos[self.le_opcao(valores["profissional"], "Profissional")]
+
+        return self.abre_formulario(titulo, campos, converte)

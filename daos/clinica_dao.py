@@ -1,24 +1,24 @@
 from daos.dao import DAO
-from models.paciente import Paciente
+from models.clinica import Clinica
 
 
-class PacienteDAO(DAO):
+class ClinicaDAO(DAO):
     def __init__(self):
-        super().__init__("pacientes.pkl")
+        super().__init__("clinicas.pkl")
 
-    def add(self, paciente: Paciente):
-        if isinstance(paciente, Paciente):
-            super().add(paciente.cpf, paciente)
+    def add(self, clinica: Clinica):
+        if isinstance(clinica, Clinica):
+            super().add(clinica.nome.lower(), clinica)
 
-    def update(self, paciente: Paciente):
-        if isinstance(paciente, Paciente):
-            super().update(paciente.cpf, paciente)
+    def update(self, clinica: Clinica):
+        if isinstance(clinica, Clinica):
+            super().update(clinica.nome.lower(), clinica)
 
     def get(self, key: str):
         if isinstance(key, str):
-            return super().get(key)
+            return super().get(key.lower())
         return None
 
     def remove(self, key: str):
         if isinstance(key, str):
-            super().remove(key)
+            super().remove(key.lower())

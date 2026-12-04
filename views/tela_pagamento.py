@@ -1,58 +1,88 @@
+import FreeSimpleGUI as sg
+
+from exception.valor_invalido_exception import ValorInvalidoException
 from views.tela_abstrata import TelaAbstrata
 
 
 class TelaPagamento(TelaAbstrata):
-    TIPOS = {1: "dinheiro", 2: "pix", 3: "cartao"}
+    BANDEIRAS = ["Visa", "Mastercard", "Elo", "American Express", "Hipercard"]
 
-    def tela_opcoes(self) -> int:
-        print("\n----- PAGAMENTOS -----")
-        print("1 - Incluir")
-        print("2 - Alterar (data e valor)")
-        print("3 - Listar")
-        print("4 - Excluir")
-        print("0 - Voltar")
-        return self.le_inteiro("Escolha a opção: ", [0, 1, 2, 3, 4])
+    def tela_opcoes(self, pagamentos: list) -> tuple:
+        cabecalhos = ["Código", "Atendimento", "Paciente", "Data", "Valor pago",
+                      "Modalidade", "Detalhes", "Restante"]
+        linhas = [[p["codigo"], p["atendimento"], p["paciente"], self.formata_data(p["data"]),
+                   self.formata_valor(p["valor_pago"]), p["modalidade"], p["detalhes"],
+                   self.formata_valor(p["restante"])] for p in pagamentos]
+        chaves = [p["codigo"] for p in pagamentos]
+        return self.abre_lista("Pagamentos", cabecalhos, linhas, chaves,
+                               {1: "Incluir", 2: "Alterar (data e valor)", 3: "Excluir"},
+                               precisa_selecao=(2, 3))
 
-    def pega_codigo_atendimento(self) -> int:
-        return self.le_inteiro("Código do atendimento: ")
+    def le_numero_cartao(self, valor: str) -> str:
+        numero = (valor or "").replace(" ", "")
+        if not (numero.isdigit() and 13 <= len(numero) <= 19):
+            raise ValorInvalidoException("Número do cartão inválido (13 a 19 dígitos).")
+        return numero
 
-    def pega_codigo(self) -> int:
-        return self.le_inteiro("Código do pagamento: ")
+    def pega_dados_pagamento(self, atendimentos: list):
+        """atendimentos = [(codigo, texto)]. O campo "tipo" do dict devolvido diz
+        qual subclasse de Pagamento o controlador deve criar."""
+        mapa = {texto: codigo for codigo, texto in atendimentos}
+        campos = [
+            self.campo_combo("Atendimento:", "atendimento", list(mapa)),
+            self.campo("Data (dd/mm/aaaa):", "data"),
+            self.campo("Valor pago (R$):", "valor_pago"),
+            [sg.Text("Modalidade:", size=(24, 1)),
+             sg.Radio("Dinheiro", "modalidade", key="dinheiro", default=True,
+                      enable_events=True),
+             sg.Radio("PIX", "modalidade", key="pix", enable_events=True),
+             sg.Radio("Cartão de crédito", "modalidade", key="cartao", enable_events=True)],
+            self.campo("CPF do pagador (PIX):", "cpf_pagador", desabilitado=True),
+            self.campo("Número do cartão:", "numero_cartao", desabilitado=True),
+            self.campo_combo("Bandeira:", "bandeira", self.BANDEIRAS, desabilitado=True),
+        ]
 
-    def le_numero_cartao(self) -> str:
-        while True:
-            numero = input("Número do cartão: ").replace(" ", "")
-            if numero.isdigit() and 13 <= len(numero) <= 19:
-                return numero
-            print("Número de cartão inválido.")
+        def ao_evento(janela, evento, valores):
+            # habilita só os campos da modalidade escolhida
+            janela["cpf_pagador"].update(disabled=not valores["pix"])
+            janela["numero_cartao"].update(disabled=not valores["cartao"])
+            janela["bandeira"].update(disabled=not valores["cartao"])
 
-    def pega_dados_pagamento(self) -> dict:
-        dados = {
-            "data": self.le_data("Data do pagamento (dd/mm/aaaa): "),
-            "valor_pago": self.le_decimal_positivo("Valor pago: "),
-        }
-        print("1 - Dinheiro | 2 - PIX | 3 - Cartão de crédito")
-        opcao = self.le_inteiro("Modalidade: ", [1, 2, 3])
-        dados["tipo"] = self.TIPOS[opcao]
-        if opcao == 2:
-            dados["cpf_pagador"] = self.le_cpf("CPF do pagador: ")
-        elif opcao == 3:
-            dados["numero_cartao"] = self.le_numero_cartao()
-            dados["bandeira"] = self.le_texto("Bandeira: ")
-        return dados
+        def converte(valores):
+            dados = {
+                "codigo_atendimento": mapa[self.le_opcao(valores["atendimento"],
+                                                         "Atendimento")],
+                "data": self.le_data(valores["data"], "Data do pagamento"),
+                "valor_pago": self.le_decimal_positivo(valores["valor_pago"], "Valor pago"),
+                "tipo": "dinheiro",
+            }
+            if valores["pix"]:
+                dados["tipo"] = "pix"
+                dados["cpf_pagador"] = self.le_cpf(valores["cpf_pagador"], "CPF do pagador")
+            elif valores["cartao"]:
+                dados["tipo"] = "cartao"
+                dados["numero_cartao"] = self.le_numero_cartao(valores["numero_cartao"])
+                dados["bandeira"] = self.le_opcao(valores["bandeira"], "Bandeira")
+            return dados
 
-    def pega_dados_alteracao(self) -> dict:
-        return {
-            "data": self.le_data("Nova data do pagamento (dd/mm/aaaa): "),
-            "valor_pago": self.le_decimal_positivo("Novo valor pago: "),
-        }
+        return self.abre_formulario("Novo pagamento", campos, converte, ao_evento)
 
-    def mostra_pagamento(self, atendimento, pagamento):
-        detalhes = pagamento.detalhes()
-        extra = f" | {detalhes}" if detalhes else ""
-        print(f"Código: {pagamento.codigo} | Atendimento: {atendimento.codigo} | "
-              f"Paciente: {atendimento.paciente.nome} | "
-              f"Data: {pagamento.data.strftime('%d/%m/%Y')} | "
-              f"Valor pago: R$ {pagamento.valor_pago:.2f} | "
-              f"Modalidade: {pagamento.modalidade()}{extra} | "
-              f"Restante do atendimento: R$ {atendimento.calcular_valor_restante():.2f}")
+    def pega_dados_alteracao(self, pagamento: dict):
+        campos = [
+            self.campo("Atendimento:", "atendimento", pagamento["atendimento"],
+                       desabilitado=True),
+            self.campo("Modalidade:", "modalidade", pagamento["modalidade"],
+                       desabilitado=True),
+            self.campo("Data (dd/mm/aaaa):", "data", self.formata_data(pagamento["data"])),
+            self.campo("Valor pago (R$):", "valor_pago",
+                       f"{pagamento['valor_pago']:.2f}".replace(".", ",")),
+        ]
+
+        def converte(valores):
+            return {
+                "data": self.le_data(valores["data"], "Data do pagamento"),
+                "valor_pago": self.le_decimal_positivo(valores["valor_pago"], "Valor pago"),
+            }
+
+        return self.abre_formulario(f"Alterar pagamento {pagamento['codigo']}",
+                                    campos, converte)

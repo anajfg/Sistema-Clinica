@@ -1,24 +1,24 @@
 from daos.dao import DAO
-from models.tipo_atendimento import TipoAtendimento
+from models.profissional_saude import ProfissionalSaude
 
 
-class TipoAtendimentoDAO(DAO):
+class ProfissionalDAO(DAO):
     def __init__(self):
-        super().__init__("tipos_atendimento.pkl")
+        super().__init__("profissionais.pkl")
 
-    def add(self, tipo: TipoAtendimento):
-        if isinstance(tipo, TipoAtendimento):
-            super().add(tipo.codigo, tipo)
+    def add(self, profissional: ProfissionalSaude):
+        if isinstance(profissional, ProfissionalSaude):
+            super().add(profissional.cpf, profissional)
 
-    def update(self, tipo: TipoAtendimento):
-        if isinstance(tipo, TipoAtendimento):
-            super().update(tipo.codigo, tipo)
+    def update(self, profissional: ProfissionalSaude):
+        if isinstance(profissional, ProfissionalSaude):
+            super().update(profissional.cpf, profissional)
 
-    def get(self, key: int):
-        if isinstance(key, int):
+    def get(self, key: str):
+        if isinstance(key, str):
             return super().get(key)
         return None
 
-    def remove(self, key: int):
-        if isinstance(key, int):
+    def remove(self, key: str):
+        if isinstance(key, str):
             super().remove(key)

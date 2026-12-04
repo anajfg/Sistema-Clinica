@@ -2,26 +2,35 @@ from views.tela_abstrata import TelaAbstrata
 
 
 class TelaPaciente(TelaAbstrata):
-    def tela_opcoes(self) -> int:
-        print("\n----- PACIENTES -----")
-        print("1 - Incluir")
-        print("2 - Alterar")
-        print("3 - Listar")
-        print("4 - Excluir")
-        print("0 - Voltar")
-        return self.le_inteiro("Escolha a opção: ", [0, 1, 2, 3, 4])
+    def tela_opcoes(self, pacientes: list) -> tuple:
+        cabecalhos = ["CPF", "Nome", "Celular", "Nascimento"]
+        linhas = [[self.formata_cpf(p["cpf"]), p["nome"], p["celular"],
+                   self.formata_data(p["data_nascimento"])] for p in pacientes]
+        chaves = [p["cpf"] for p in pacientes]
+        return self.abre_lista("Pacientes", cabecalhos, linhas, chaves,
+                               {1: "Incluir", 2: "Alterar", 3: "Excluir"},
+                               precisa_selecao=(2, 3))
 
-    def pega_cpf(self) -> str:
-        return self.le_cpf("CPF do paciente: ")
+    def pega_dados_paciente(self, paciente: dict = None):
+        """Sem argumento: formulário de inclusão. Com um dict: formulário de alteração."""
+        alterando = paciente is not None
+        paciente = paciente or {}
+        campos = [
+            self.campo("CPF:", "cpf", paciente.get("cpf", ""), desabilitado=alterando),
+            self.campo("Nome:", "nome", paciente.get("nome", "")),
+            self.campo("Celular:", "celular", paciente.get("celular", "")),
+            self.campo("Nascimento (dd/mm/aaaa):", "data_nascimento",
+                       self.formata_data(paciente.get("data_nascimento"))),
+        ]
 
-    def pega_dados_paciente(self) -> dict:
-        return {
-            "nome": self.le_texto("Nome: "),
-            "celular": self.le_texto("Celular: "),
-            "data_nascimento": self.le_data("Data de nascimento (dd/mm/aaaa): "),
-        }
+        def converte(valores):
+            return {
+                "cpf": self.le_cpf(valores["cpf"]),
+                "nome": self.le_texto(valores["nome"], "Nome"),
+                "celular": self.le_texto(valores["celular"], "Celular"),
+                "data_nascimento": self.le_data(valores["data_nascimento"],
+                                                "Data de nascimento"),
+            }
 
-    def mostra_paciente(self, paciente):
-        print(f"Nome: {paciente.nome} | CPF: {paciente.cpf} | "
-              f"Celular: {paciente.celular} | "
-              f"Nascimento: {paciente.data_nascimento.strftime('%d/%m/%Y')}")
+        titulo = "Alterar paciente" if alterando else "Novo paciente"
+        return self.abre_formulario(titulo, campos, converte)

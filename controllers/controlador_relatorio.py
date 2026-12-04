@@ -1,47 +1,90 @@
-from controllers.controlador_atendimento import ControladorAtendimento
-from controllers.controlador_clinica import ControladorClinica
-from controllers.controlador_pagamento import ControladorPagamento
-from controllers.controlador_paciente import ControladorPaciente
-from controllers.controlador_procedimento import ControladorProcedimento
-from controllers.controlador_profissional import ControladorProfissional
-from controllers.controlador_relatorio import ControladorRelatorio
-from controllers.controlador_tipo_atendimento import ControladorTipoAtendimento
-from views.tela_sistema import TelaSistema
+from exception.objeto_nao_encontrado_exception import ObjetoNaoEncontradoException
+from exception.sistema_exception import SistemaException
+from views.tela_relatorio import TelaRelatorio
 
 
-class ControladorSistema:
-    def __init__(self):
-        self.__tela = TelaSistema()
-        self.__paciente = ControladorPaciente()
-        self.__profissional = ControladorProfissional()
-        self.__clinica = ControladorClinica(self.__profissional)
-        self.__tipo = ControladorTipoAtendimento()
-        self.__atendimento = ControladorAtendimento(
-            self.__clinica, self.__paciente, self.__profissional, self.__tipo)
-        self.__procedimento = ControladorProcedimento(
-            self.__atendimento, self.__profissional)
-        self.__pagamento = ControladorPagamento(self.__atendimento)
-        self.__relatorio = ControladorRelatorio(self.__clinica, self.__atendimento)
+class ControladorRelatorio:
+    def __init__(self, controlador_clinica, controlador_atendimento):
+        self.__controlador_clinica = controlador_clinica
+        self.__controlador_atendimento = controlador_atendimento
+        self.__tela = TelaRelatorio()
 
-        # Os cadastros são criados antes do atendimento, então recebem a
-        # referência depois (evita dependência circular entre os controladores).
-        self.__paciente.vincula_atendimento(self.__atendimento)
-        self.__clinica.vincula_atendimento(self.__atendimento)
-        self.__tipo.vincula_atendimento(self.__atendimento)
-        self.__profissional.vincula_controladores(self.__atendimento, self.__clinica)
+    def __atendimentos(self) -> list:
+        atendimentos = self.__controlador_atendimento.atendimentos
+        if not atendimentos:
+            raise ObjetoNaoEncontradoException("Nenhum atendimento registrado.")
+        return atendimentos
 
-        # Cada DAO carrega seu próprio arquivo; aqui as referências entre os
-        # objetos (clínica -> profissionais, atendimento -> paciente etc.)
-        # passam a apontar para os mesmos objetos carregados pelos DAOs.
-        self.__clinica.reconecta_profissionais()
-        self.__atendimento.reconecta_referencias()
+    def __procedimentos(self) -> list:
+        pares = [(atendimento, procedimento)
+                 for atendimento in self.__controlador_atendimento.atendimentos
+                 for procedimento in atendimento.procedimentos]
+        if not pares:
+            raise ObjetoNaoEncontradoException("Nenhum procedimento registrado.")
+        return pares
 
-    def inicia(self):
-        telas = {1: self.__paciente, 2: self.__profissional, 3: self.__clinica,
-                 4: self.__tipo, 5: self.__atendimento, 6: self.__procedimento,
-                 7: self.__pagamento, 8: self.__relatorio}
+    def __dados_atendimento(self, atendimento) -> dict:
+        return {"codigo": atendimento.codigo, "clinica": atendimento.clinica.nome,
+                "paciente": atendimento.paciente.nome, "data": atendimento.data,
+                "valor": atendimento.valor}
+
+    def __dados_procedimento(self, atendimento, procedimento) -> dict:
+        return {"descricao": procedimento.descricao, "atendimento": atendimento.codigo,
+                "profissional": procedimento.profissional.nome,
+                "custo": procedimento.custo}
+
+    def clinicas_com_mais_atendimentos(self):
+        atendimentos = self.__atendimentos()
+        ranking = []
+        for clinica in self.__controlador_clinica.clinicas:
+            quantidade = sum(1 for a in atendimentos if a.clinica.nome == clinica.nome)
+            if quantidade > 0:
+                ranking.append({"nome": clinica.nome, "cidade": clinica.cidade,
+                                "quantidade": quantidade})
+        ranking.sort(key=lambda item: (-item["quantidade"], item["nome"]))
+        self.__tela.mostra_clinicas_por_atendimentos(ranking)
+
+    def atendimentos_mais_caros_e_baratos(self):
+        atendimentos = self.__atendimentos()
+        maior = max(a.valor for a in atendimentos)
+        menor = min(a.valor for a in atendimentos)
+        mais_caros = [a for a in atendimentos if a.valor == maior]
+        mais_baratos = [a for a in atendimentos if a.valor == menor]
+        self.__tela.mostra_atendimentos_extremos(
+            [self.__dados_atendimento(a) for a in mais_caros],
+            [self.__dados_atendimento(a) for a in mais_baratos])
+
+    def procedimentos_mais_realizados(self):
+        contagem = {}
+        for _, procedimento in self.__procedimentos():
+            chave = " ".join(procedimento.descricao.lower().split())
+            if chave in contagem:
+                contagem[chave][1] += 1
+            else:
+                contagem[chave] = [procedimento.descricao.strip(), 1]
+        ranking = sorted(contagem.values(), key=lambda item: (-item[1], item[0]))
+        self.__tela.mostra_procedimentos_populares(ranking)
+
+    def procedimentos_mais_caros_e_baratos(self):
+        pares = self.__procedimentos()
+        maior = max(p.custo for _, p in pares)
+        menor = min(p.custo for _, p in pares)
+        mais_caros = [(a, p) for a, p in pares if p.custo == maior]
+        mais_baratos = [(a, p) for a, p in pares if p.custo == menor]
+        self.__tela.mostra_procedimentos_extremos(
+            [self.__dados_procedimento(a, p) for a, p in mais_caros],
+            [self.__dados_procedimento(a, p) for a, p in mais_baratos])
+
+    def abre_tela(self):
+        opcoes = {1: self.clinicas_com_mais_atendimentos,
+                  2: self.atendimentos_mais_caros_e_baratos,
+                  3: self.procedimentos_mais_realizados,
+                  4: self.procedimentos_mais_caros_e_baratos}
         while True:
             opcao = self.__tela.tela_opcoes()
             if opcao == 0:
                 return
-            telas[opcao].abre_tela()
+            try:
+                opcoes[opcao]()
+            except SistemaException as e:
+                self.__tela.mostra_mensagem(str(e))

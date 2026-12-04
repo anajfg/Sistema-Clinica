@@ -1,109 +1,140 @@
+from daos.clinica_dao import ClinicaDAO
+from exception.objeto_em_uso_exception import ObjetoEmUsoException
 from exception.objeto_nao_encontrado_exception import ObjetoNaoEncontradoException
-from exception.pagamento_apos_data_exception import PagamentoAposDataException
 from exception.sistema_exception import SistemaException
 from exception.valor_invalido_exception import ValorInvalidoException
-from models.cartao import Cartao
-from models.dinheiro import Dinheiro
-from models.pix import Pix
-from views.tela_pagamento import TelaPagamento
+from models.clinica import Clinica
+from views.tela_clinica import TelaClinica
 
 
-class ControladorPagamento:
-    """Pagamentos fazem parte do Atendimento (composição), então são gravados
-    no arquivo junto com ele, pelo AtendimentoDAO (via controlador_atendimento.salvar)."""
+class ControladorClinica:
+    def __init__(self, controlador_profissional):
+        self.__clinica_dao = ClinicaDAO()
+        self.__controlador_profissional = controlador_profissional
+        self.__controlador_atendimento = None
+        self.__tela = TelaClinica()
 
-    def __init__(self, controlador_atendimento):
+    def vincula_atendimento(self, controlador_atendimento):
         self.__controlador_atendimento = controlador_atendimento
-        self.__tela = TelaPagamento()
 
-    def __todos(self) -> list:
-        return [(atendimento, pagamento)
-                for atendimento in self.__controlador_atendimento.atendimentos
-                for pagamento in atendimento.pagamentos]
+    def reconecta_profissionais(self):
+        """Cada arquivo .pkl guarda sua própria cópia dos objetos. Ao abrir o
+        sistema, troca os profissionais de cada clínica pelos objetos do
+        ProfissionalDAO, para que uma alteração no profissional apareça em todo lugar."""
+        for clinica in self.clinicas:
+            antigos = list(clinica.profissionais)
+            for profissional in antigos:
+                clinica.remover_profissional(profissional)
+            for profissional in antigos:
+                try:
+                    clinica.adicionar_profissional(
+                        self.__controlador_profissional.buscar_por_cpf(profissional.cpf))
+                except ObjetoNaoEncontradoException:
+                    pass
 
-    def __proximo_codigo(self) -> int:
-        return max((p.codigo for _, p in self.__todos()), default=0) + 1
+    def desvincular_de_todas(self, profissional):
+        for clinica in self.clinicas:
+            if any(p.cpf == profissional.cpf for p in clinica.profissionais):
+                clinica.remover_profissional(profissional)
+                self.__clinica_dao.update(clinica)
 
-    def __buscar(self, codigo: int):
-        for atendimento, pagamento in self.__todos():
-            if pagamento.codigo == codigo:
-                return atendimento, pagamento
-        raise ObjetoNaoEncontradoException("Pagamento não encontrado.")
+    @property
+    def clinicas(self):
+        return self.__clinica_dao.get_all()
 
-    def __valida(self, atendimento, data, valor_pago, limite):
-        if data > atendimento.data:
-            raise PagamentoAposDataException()
-        if round(valor_pago, 2) > round(limite, 2):
+    def buscar_por_nome(self, nome: str) -> Clinica:
+        clinica = self.__clinica_dao.get(nome)
+        if clinica is None:
+            raise ObjetoNaoEncontradoException("Clínica não encontrada.")
+        return clinica
+
+    def __valida_horario(self, abertura, fechamento):
+        if abertura >= fechamento:
             raise ValorInvalidoException(
-                f"O valor excede o restante do atendimento (R$ {limite:.2f}).")
+                "O horário de abertura deve ser anterior ao de fechamento.")
 
-    def __cria_pagamento(self, dados: dict):
-        codigo = self.__proximo_codigo()
-        if dados["tipo"] == "pix":
-            return Pix(codigo, dados["data"], dados["valor_pago"], dados["cpf_pagador"])
-        if dados["tipo"] == "cartao":
-            return Cartao(codigo, dados["data"], dados["valor_pago"],
-                          dados["numero_cartao"], dados["bandeira"])
-        return Dinheiro(codigo, dados["data"], dados["valor_pago"])
-
-    def __dados(self, atendimento, pagamento) -> dict:
-        # modalidade() e detalhes() são polimórficos: cada subclasse responde do seu jeito
-        return {"codigo": pagamento.codigo, "atendimento": atendimento.codigo,
-                "paciente": atendimento.paciente.nome, "data": pagamento.data,
-                "valor_pago": pagamento.valor_pago,
-                "modalidade": pagamento.modalidade(), "detalhes": pagamento.detalhes(),
-                "restante": atendimento.calcular_valor_restante()}
+    def __dados(self, clinica: Clinica) -> dict:
+        return {"nome": clinica.nome, "cidade": clinica.cidade,
+                "descricao": clinica.descricao,
+                "hora_abertura": clinica.hora_abertura,
+                "hora_fechamento": clinica.hora_fechamento,
+                "profissionais": [p.nome for p in clinica.profissionais]}
 
     def incluir(self):
-        atendimentos = self.__controlador_atendimento.opcoes_atendimento()
-        if not atendimentos:
-            raise ObjetoNaoEncontradoException("Registre um atendimento primeiro.")
-        dados = self.__tela.pega_dados_pagamento(atendimentos)
+        dados = self.__tela.pega_dados_clinica()
         if dados is None:
             return
-        atendimento = self.__controlador_atendimento.buscar_por_codigo(
-            dados["codigo_atendimento"])
-        self.__valida(atendimento, dados["data"], dados["valor_pago"],
-                      atendimento.calcular_valor_restante())
-        pagamento = self.__cria_pagamento(dados)
-        atendimento.adicionar_pagamento(pagamento)
-        self.__controlador_atendimento.salvar(atendimento)
-        self.__tela.mostra_mensagem(
-            f"Pagamento registrado. Código: {pagamento.codigo} | "
-            f"Restante: R$ {atendimento.calcular_valor_restante():.2f}")
+        if self.__clinica_dao.get(dados["nome"]) is not None:
+            raise ValorInvalidoException("Já existe uma clínica com este nome.")
+        self.__valida_horario(dados["hora_abertura"], dados["hora_fechamento"])
+        clinica = Clinica(dados["nome"], dados["cidade"], dados["descricao"],
+                          dados["hora_abertura"], dados["hora_fechamento"])
+        self.__clinica_dao.add(clinica)
+        self.__tela.mostra_mensagem("Clínica incluída com sucesso.")
 
-    def alterar(self, codigo: int):
-        atendimento, pagamento = self.__buscar(codigo)
-        dados = self.__tela.pega_dados_alteracao(self.__dados(atendimento, pagamento))
+    def alterar(self, nome: str):
+        clinica = self.buscar_por_nome(nome)
+        dados = self.__tela.pega_dados_clinica(self.__dados(clinica))
         if dados is None:
             return
-        limite = atendimento.calcular_valor_restante() + pagamento.valor_pago
-        self.__valida(atendimento, dados["data"], dados["valor_pago"], limite)
-        pagamento.data = dados["data"]
-        pagamento.valor_pago = dados["valor_pago"]
-        self.__controlador_atendimento.salvar(atendimento)
-        self.__tela.mostra_mensagem("Pagamento alterado com sucesso.")
+        self.__valida_horario(dados["hora_abertura"], dados["hora_fechamento"])
+        clinica.cidade = dados["cidade"]
+        clinica.descricao = dados["descricao"]
+        clinica.hora_abertura = dados["hora_abertura"]
+        clinica.hora_fechamento = dados["hora_fechamento"]
+        self.__clinica_dao.update(clinica)
+        self.__tela.mostra_mensagem("Clínica alterada com sucesso.")
 
-    def excluir(self, codigo: int):
-        atendimento, pagamento = self.__buscar(codigo)
-        if not self.__tela.confirma(f"Excluir o pagamento {codigo}?"):
+    def excluir(self, nome: str):
+        clinica = self.buscar_por_nome(nome)
+        if self.__controlador_atendimento.clinica_possui_atendimento(clinica):
+            raise ObjetoEmUsoException(
+                "Não é possível excluir: a clínica possui atendimentos registrados.")
+        if not self.__tela.confirma(f"Excluir a clínica {clinica.nome}?"):
             return
-        atendimento.remover_pagamento(pagamento)
-        self.__controlador_atendimento.salvar(atendimento)
-        self.__tela.mostra_mensagem("Pagamento excluído com sucesso.")
+        self.__clinica_dao.remove(nome)
+        self.__tela.mostra_mensagem("Clínica excluída com sucesso.")
+
+    def vincular_profissional(self, nome: str):
+        clinica = self.buscar_por_nome(nome)
+        vinculados = [p.cpf for p in clinica.profissionais]
+        disponiveis = [(p.cpf, p.nome) for p in self.__controlador_profissional.profissionais
+                       if p.cpf not in vinculados]
+        if not disponiveis:
+            raise ObjetoNaoEncontradoException(
+                "Não há profissionais disponíveis para vincular.")
+        cpf = self.__tela.seleciona_profissional(
+            f"Vincular profissional à {clinica.nome}", disponiveis)
+        if cpf is None:
+            return
+        clinica.adicionar_profissional(self.__controlador_profissional.buscar_por_cpf(cpf))
+        self.__clinica_dao.update(clinica)
+        self.__tela.mostra_mensagem("Profissional vinculado à clínica.")
+
+    def desvincular_profissional(self, nome: str):
+        clinica = self.buscar_por_nome(nome)
+        if not clinica.profissionais:
+            raise ObjetoNaoEncontradoException("A clínica não tem profissionais vinculados.")
+        cpf = self.__tela.seleciona_profissional(
+            f"Desvincular profissional da {clinica.nome}",
+            [(p.cpf, p.nome) for p in clinica.profissionais])
+        if cpf is None:
+            return
+        clinica.remover_profissional(self.__controlador_profissional.buscar_por_cpf(cpf))
+        self.__clinica_dao.update(clinica)
+        self.__tela.mostra_mensagem("Profissional desvinculado da clínica.")
 
     def abre_tela(self):
+        opcoes = {2: self.alterar, 3: self.excluir,
+                  4: self.vincular_profissional, 5: self.desvincular_profissional}
         while True:
-            opcao, codigo = self.__tela.tela_opcoes(
-                [self.__dados(a, p) for a, p in self.__todos()])
+            opcao, nome = self.__tela.tela_opcoes([self.__dados(c) for c in self.clinicas])
             if opcao == 0:
                 return
             try:
                 if opcao == 1:
                     self.incluir()
-                elif opcao == 2:
-                    self.alterar(codigo)
-                elif opcao == 3:
-                    self.excluir(codigo)
+                else:
+                    opcoes[opcao](nome)
             except SistemaException as e:
                 self.__tela.mostra_mensagem(str(e))
